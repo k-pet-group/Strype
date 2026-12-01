@@ -2107,11 +2107,14 @@ export default defineComponent({
     margin-right: auto;
 }
 
+// The gap between the target buttons, shared by the primary and secondary targets rows so they line up visually
+$project-targets-gap: 10px;
+
 .secondary-targets-container,
 .embedded-proj-links-container {
     display: grid;
     grid-template-columns: repeat(3, minmax(0, 1fr));
-    column-gap: 10px;
+    column-gap: $project-targets-gap;
 }
 
 .secondary-targets-container {
@@ -2250,7 +2253,7 @@ export default defineComponent({
 .project-target-button-container {
     display: flex;
     justify-content: space-between;
-    column-gap: 40px;
+    column-gap: $project-targets-gap;
 }
 
 .#{$strype-classname-project-target-button} {

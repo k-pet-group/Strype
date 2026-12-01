@@ -407,6 +407,11 @@
   },
   "book": {
     "dialogTitle": "Manuel Strype",
+    "heading": "Programmation créative en Python avec Strype",
+    "intro": "Strype est accompagné d'un {link}. Vous pouvez ouvrir ici les projets décrits dans le manuel.",
+    "introLink": "manuel avec une version d'aperçu gratuite",
+    "volume": "Volume {n}",
+    "chapter": "Chapitre {n}",
     "noProjects": "Ce chapitre n'a pas de projets associés"
   },
   "demos": {

@@ -189,8 +189,8 @@ export function trackUsedDemo(demoName: string, source: string): void {
     enqueueAnalyticsEvent("demo_used", {demoName: cleanDemoName, source});
 }
 
-// path is the chapter's path, e.g. "book_vol01/chapter07"; chapter is only its display name (e.g. "Chapter 7"),
-// which on its own is ambiguous between volumes. Events from before path was added don't have it.
+// path is the chapter's path, e.g. "book_vol01/chapter07"; chapter is only its English (untranslated,
+// whatever the UI locale) name (e.g. "Chapter 7"), which on its own is ambiguous between volumes. Events from before path was added don't have it.
 export function trackUsedBookProject(projectName: string, chapter: string, path: string): void {
     const cleanName = projectName.trim();
     if (cleanName.length === 0) {

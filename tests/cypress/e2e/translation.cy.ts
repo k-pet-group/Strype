@@ -102,16 +102,25 @@ function changeLocaleAndCheckTranslations(locale: string): void {
     cy.get("select#" + strypeElIds.getAppLangSelectId()).should("have.value", "en");
 
     // Swap to another locale and check it worked:
-    cy.get("button#" + strypeElIds.getEditorMenuUID()).click();
-    cy.get("select#" + strypeElIds.getAppLangSelectId()).select(locale);
-    cy.get("select#" + strypeElIds.getAppLangSelectId()).should("have.value", locale);
-    
-    // Close the menu:
-    cy.get("body").type("{esc}");
-    cy.wait(1000);
+    selectLocale(locale);
 
     // Check translations
     checkTranslationsForLocale(locale);
+}
+
+// Swaps Strype to the given locale via the menu, then closes the menu.
+function selectLocale(locale: string): void {
+    cy.get("button#" + strypeElIds.getEditorMenuUID()).click();
+    cy.get("select#" + strypeElIds.getAppLangSelectId()).select(locale);
+    cy.get("select#" + strypeElIds.getAppLangSelectId()).should("have.value", locale);
+
+    // Close the menu:
+    cy.get("body").type("{esc}");
+    cy.wait(1000);
+}
+
+function checkProjectName(expectedName: string): void {
+    cy.get("span.project-name", {timeout: 10000}).should("have.text", expectedName);
 }
 
 // This methods edits the Strype code with the given code change (if any), then download the converted Python file.
@@ -124,9 +133,9 @@ function changeCodeThenDownloadPy(parameters?: {locale?: string, renamedFileName
         cy.task("deleteFile", path.join(downloadsFolder, "main.py"));
         cy.get("button#" + strypeElIds.getEditorMenuUID()).click({force: true}); 
         cy.contains(getLocalisedString("appMenu.downloadPython", (parameters?.locale)??"en")).click({force: true});
-        // If we request the file to be renamed, we rename it after a short wait (for download to be done)
+        // If we request the file to be renamed, we rename it once the download is done (the file only appears once complete)
         if(parameters?.renamedFileName) {
-            cy.wait(2000);
+            cy.readFile(path.join(downloadsFolder, "main.py"), {timeout: 20000});
             cy.task("renameFile", {srcPath: path.join(downloadsFolder, "main.py"), destPath: path.join(downloadsFolder, parameters.renamedFileName)});
         }
     };
@@ -201,6 +210,28 @@ describe("Locale persistence", () => {
     });
 
     
+    it("Localises the default project name of a project not linked to a file", () => {
+        // A fresh project gets the English default name, which follows the locale when it is changed
+        checkProjectName(getLocalisedString("defaultProjName"));
+        changeLocaleAndCheckTranslations("fr");
+        checkProjectName(getLocalisedString("defaultProjName", "fr"));
+
+        // Resetting to a new project (which reloads the page) should give the default name in the current locale,
+        // not in English (regression: the name was set before the locale got restored)
+        cy.get("button#" + strypeElIds.getEditorMenuUID()).click({force: true});
+        cy.contains(getLocalisedString("appMenu.resetProject", "fr")).click({force: true});
+        cy.wait(500);
+        cy.contains("button:visible", getLocalisedString("buttonLabel.continue", "fr")).click({force: true});
+        cy.wait(2000);
+        cy.get(".frame-div", { timeout: 10000 }).should("have.length.at.least", 2);
+        checkTranslationsForLocale("fr");
+        checkProjectName(getLocalisedString("defaultProjName", "fr"));
+
+        // And changing to another (non English) locale should still update the name
+        selectLocale("de");
+        checkProjectName(getLocalisedString("defaultProjName", "de"));
+    });
+
     it("Keeps locale after reloading website", () => {
         // Part 1: change locale (duplicate test "Translates correctly" with another language for fun)
         const localeForTest = "zh";
@@ -261,7 +292,13 @@ describe("Locale persistence", () => {
         // 2) the locale is correct (usual test + the function call placeholder text exists somewhere in the code)
         checkTranslationsForLocale(localeForTest);
         cy.get("span[placeholder='" + getLocalisedString("frame.defaultText.funcCall", localeForTest) + "']").should("exist");
-            
+
+        // 3) the project name is the file's name, and as the project is now linked to that file, it isn't
+        // localised when the locale changes (even if the file's name happens to be a default project name)
+        checkProjectName("My project");
+        selectLocale("fr");
+        checkProjectName("My project");
+
         // Clean up the downloads folder for the backed up files (not sure we need though)
         cy.task("deleteFile", path.join(downloadsFolder, englishPyFileName));
         cy.task("deleteFile", path.join(downloadsFolder, "My project.spy"));

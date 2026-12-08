@@ -438,6 +438,11 @@
   },
   "book": {
     "dialogTitle": "Strype textbook",
+    "heading": "Creative Python Programming with Strype",
+    "intro": "Strype has an accompanying {link}.  From here you can open the projects described in the book.",
+    "introLink": "textbook with a free preview version",
+    "volume": "Volume {n}",
+    "chapter": "Chapter {n}",
     "noProjects": "This chapter has no associated projects"
   },
   "demos": {

@@ -56,6 +56,11 @@ export function getEditorTabId() : string {
 
 const initialState = initialStates["initialEmptyState"] as StateAppObject;
 
+// Checks whether a project name is the default project name of any of the Strype locales
+function isDefaultProjectName(projectName: string): boolean {
+    return i18n.global.availableLocales.some((locale) => i18n.global.t("defaultProjName", {}, {locale}) == projectName);
+}
+
 // These are deliberately held outside the store because:
 // (a) we used to blank them on page load anyway
 // (b) there was a bug where sometimes we could end up diffing-the-diffs which led to quadratic memory and CPU consumption.
@@ -3189,6 +3194,14 @@ export const settingsStore = defineStore("settings", {
 
             // Then change the UI via i18n
             i18n.global.locale.value = lang;
+
+            // If the project still has a default name (in any locale) and isn't linked to a saving/loading target
+            // (i.e. it was never saved to or opened from the file system or a Cloud Drive), we localise its name.
+            const appStore = useStore();
+            if(appStore.syncTarget == StrypeSyncTarget.none && appStore.strypeProjectLocation == undefined
+                && isDefaultProjectName(appStore.projectName)){
+                appStore.projectName = i18n.global.t("defaultProjName");
+            }
 
             // And also change TigerPython locale -- if Strype locale is not available in TigerPython, we use English instead
             const tpLangs = TPyParser.getLanguages();

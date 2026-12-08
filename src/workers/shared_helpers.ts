@@ -11,6 +11,8 @@ export interface TestRunResult {
     nodeId: string,
     outcome: "passed" | "failed" | "error",
     message: string,
+    // What was printed while running the test: all of stdout, then all of stderr (shown in the console only if it didn't pass).
+    printedOutput: string,
     // Best-effort crash location (see pytest_runtest_logreport in python-execution.ts), used to
     // highlight the offending frame in the editor the same way a normal Run's error does. Any of
     // these can be null/undefined if pytest didn't report a reprcrash for this result (e.g. a

@@ -1060,6 +1060,9 @@ def _strype_run_pytest():
                     "crashMessage": getattr(reprcrash, "message", None),
                     "lineno": getattr(reprcrash, "lineno", None),
                     "crashFile": crash_file,
+                    # What was printed during this test (including by setup()), which pytest captures. It keeps stdout and
+                    # stderr separately, so each ends with a newline here to stop them running together:
+                    "printedOutput": "".join(text if text.endswith("\\n") else text + "\\n" for text in (report.capstdout, report.capstderr) if text),
                 })
 
         def pytest_collectreport(self, report):

@@ -290,6 +290,34 @@ print("hello")
         await expect.poll(async () => await consoleLoc.inputValue(), {timeout: 120000}).toMatch(/^Running tests\.\.\.\n1 passed, 0 failed\n$/);
     });
 
+    test("What a test prints is shown in the console only if it fails", async ({page}) => {
+        await loadContent(page, `#(=> Strype:1:std
+#(=> Section:Imports
+import sys 
+#(=> Section:Definitions
+#(=> Section:Main
+print("hi") 
+#(=> Section:Testing
+def test_passes ( ) :
+    print("from the passing test") 
+    print("error from the passing test",file=sys.stderr) 
+def test_fails ( ) :
+    print("error from the failing test",file=sys.stderr) 
+    print("from the failing test",end="") 
+    assert 1 > 2 
+#(=> Section:End
+`);
+        await goToTopOfMainCode(page);
+        await switchToTestingFromMain(page);
+        await expect(runButton(page)).toBeEnabled({timeout: 120000});
+        await runButton(page).click();
+        const consoleLoc = page.locator("#peaConsole");
+        await expect.poll(async () => await consoleLoc.inputValue(), {timeout: 120000}).toContain("1 passed, 1 failed");
+        const consoleContent = await consoleLoc.inputValue();
+        expect(consoleContent).toMatch(/FAILED test_fails:\n[^]*\nPrinted output:\nfrom the failing test\nerror from the failing test\n$/);
+        expect(consoleContent).not.toContain("from the passing test");
+    });
+
     test("Test functions show a tick or a cross after a run, and a failed assert shows a cross", async ({page}) => {
         // A wide window, so that the Run tests button's outcome badge has room to show its "Pass"/"Fail" text too (when narrow, just its tick or cross is shown):
         await page.setViewportSize({width: 1800, height: 900});

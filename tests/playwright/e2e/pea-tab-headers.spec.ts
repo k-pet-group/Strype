@@ -2,10 +2,6 @@ import { test, expect, Page } from "@playwright/test";
 import en from "../../../src/localisation/en/en_main.json";
 import { setupStrypeTest } from "../support/general";
 
-test.beforeEach(async ({ page, browserName }, testInfo) => {
-    await setupStrypeTest(page, browserName, testInfo, {skipPyodide: true});
-});
-
 // The four layout buttons (tabs collapsed/expanded, split collapsed/expanded) only appear when the
 // PEA's content is hovered:
 async function chooseLayout(page: Page, nthButton: number): Promise<void> {
@@ -14,6 +10,10 @@ async function chooseLayout(page: Page, nthButton: number): Promise<void> {
 }
 
 test.describe("Python execution area tab headers", () => {
+    test.beforeEach(async ({ page, browserName }, testInfo) => {
+        await setupStrypeTest(page, browserName, testInfo, {skipPyodide: true});
+    });
+
     test("tabs layout has separate Graphics, Console and Files headers", async ({ page }) => {
         await expect(page.locator("#graphicsPEATab")).toBeVisible();
         await expect(page.locator("#consolePEATab")).toBeVisible();
@@ -117,5 +117,48 @@ test.describe("Python execution area tab headers", () => {
             return (label?.left ?? 0) - (img?.right ?? 0);
         });
         expect(gap).toBeGreaterThan(2);
+    });
+});
+
+// These need Pyodide, as the Run button only says "Run" or "Run tests" once it has loaded:
+test.describe("Python execution area tab headers, with the Run button ready", () => {
+    test.beforeEach(async ({ page, browserName }, testInfo) => {
+        await setupStrypeTest(page, browserName, testInfo, {timeoutMs: 120_000});
+        await expect(page.locator("#runButton")).toBeEnabled({timeout: 60_000});
+    });
+
+    // Checks that the headers are on one line, and only lack their labels if those would not fit:
+    const expectCorrectHeaders = (page: Page, when: string) => expect.poll(() => page.evaluate(() => {
+        const controls = document.getElementById("peaControlsDiv") as HTMLElement;
+        const isOnOneLine = () => new Set(["graphicsPEATab", "consolePEATab", "filesPEATab"]
+            .map((id) => Math.round(document.getElementById(id)?.getBoundingClientRect().top ?? -1))).size == 1;
+        if (!isOnOneLine()) {
+            return "wrapped";
+        }
+        if (controls.classList.contains("pea-compact-tabs")) {
+            controls.classList.remove("pea-compact-tabs");
+            const fits = isOnOneLine();
+            controls.classList.add("pea-compact-tabs");
+            return fits ? "needlessly compact" : "correct";
+        }
+        return "correct";
+    }), {message: when}).toBe("correct");
+
+    test("tab headers stay correct when switching between My code and Test code at the same width", async ({ page }) => {
+        // The Run button is wider in Test code, so at some widths only My code has room for the labels:
+        let widthsWhereViewsDiffer = 0;
+        const label = page.locator("#filesPEATab .pea-tab-label");
+        for (let width = 1500; width >= 900; width -= 20) {
+            await page.setViewportSize({width, height: 900});
+            await page.locator("[data-tab='main']").click();
+            await expectCorrectHeaders(page, `My code at ${width}`);
+            const labelledInMyCode = await label.isVisible();
+            await page.locator("[data-tab='tests']").click();
+            await expectCorrectHeaders(page, `Test code at ${width}`);
+            if (labelledInMyCode && !await label.isVisible()) {
+                widthsWhereViewsDiffer++;
+            }
+        }
+        expect(widthsWhereViewsDiffer).toBeGreaterThan(0);
     });
 });

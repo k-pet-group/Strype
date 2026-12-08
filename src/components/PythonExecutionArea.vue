@@ -283,7 +283,6 @@ export default defineComponent({
             turtleImgURL, // same
             isExpandedPEA: false,
             compactTabHeaders: false, // flag to indicate the tab headers show only their icons, because there isn't room for the labels
-            compactTabHeadersWidth: 0, // the width of the controls area at which the full headers last wrapped (to know when they will fit again)
             isTabsLayout: true, // flag to indicate the PEA's layout - tabs by default
             graphicsTemporaryHidden: false, //flag to use when we need to temporary hide the graphics for UI reasons (like before a layout of the PEA is performed, so we can compute things right)
             graphicsImported: "none" as "turtle" | "strype" | "matplotlib" | "none", // by default, graphics isn't imported - this flag is updated when we detect the import (see event registration in mounted())
@@ -389,7 +388,9 @@ export default defineComponent({
             tabContentContainerDiv.addEventListener(CustomEventTypes.pythonExecAreaSizeChanged, ((event) => debouncePEASizeChangedCallback((event as CustomEvent<boolean|undefined>).detail)));
         }
 
-        // Hide the tab labels (keeping the icons) whenever the full headers would wrap:
+        // Hide the tab labels (keeping the icons) whenever the full headers would wrap. The room for them changes
+        // with the width of the area (observed here), and with what else is in the header (see the watcher of
+        // tabHeadersSpaceDependencies) or the font used:
         // We observe a zero-height probe as wide as the controls area, rather than the area itself, because
         // changing the headers changes the area's height, which would give a "ResizeObserver loop" error.
         // This all runs before the browser paints (observer callback, then Vue's microtask updates), so the
@@ -398,6 +399,7 @@ export default defineComponent({
         if (widthProbe) {
             new ResizeObserver(() => this.updateCompactTabHeaders()).observe(widthProbe);
         }
+        document.fonts.ready.then(() => this.updateCompactTabHeaders());
 
         // Setup Canvas:
         const domCanvas = this.$refs.pythonGraphicsCanvas as HTMLCanvasElement;
@@ -538,6 +540,12 @@ export default defineComponent({
             return this.appStore.editorLastModificationAt > this.appStore.lastTestRunAt;
         },
 
+        // Everything, other than the width of the area, which changes the room there is for the tab headers
+        // (the Run button's label, the space kept for the test outcome, and the headers themselves):
+        tabHeadersSpaceDependencies(): string {
+            return [this.runCodeButtonLabel, this.isRunButtonForTests, this.isTabsLayout, this.$i18n.locale].join("|");
+        },
+
         runCodeButtonLabel(): string {
             if (!isPythonWorkerReady.value) {
                 return " " + this.$t("PEA.loading");
@@ -559,6 +567,11 @@ export default defineComponent({
     },
 
     watch: {
+        tabHeadersSpaceDependencies() {
+            // Waits for the Run button and the tab headers to have been updated:
+            this.$nextTick(() => this.updateCompactTabHeaders());
+        },
+
         peaDisplayTabIndex(){
             // When we change tab, we also check the position of the expand/collapse button
             setPythonExecAreaLayoutButtonPos();
@@ -1766,22 +1779,13 @@ export default defineComponent({
             if (!controlsDiv) {
                 return;
             }
-            const width = controlsDiv.clientWidth;
-            if (this.compactTabHeaders) {
-                // Only try the full labels again once there's more room than when they last didn't fit:
-                if (width <= this.compactTabHeadersWidth) {
-                    return;
-                }
-                this.compactTabHeaders = false;
-            }
-            // Check the full labels now; the headers wrap if some visible one sits lower than the first:
-            this.$nextTick(() => {
-                const tabs = Array.from(controlsDiv.querySelectorAll<HTMLElement>(".nav-item")).filter((el) => el.offsetParent != null);
-                if (tabs.length > 1 && tabs.some((el) => el.offsetTop != tabs[0].offsetTop)) {
-                    this.compactTabHeadersWidth = controlsDiv.clientWidth;
-                    this.compactTabHeaders = true;
-                }
-            });
+            // Always try the full labels first, whatever we are showing now. This is done directly on the DOM so that
+            // we can measure straight away (and so before the browser paints):
+            controlsDiv.classList.remove("pea-compact-tabs");
+            // The headers wrap if some visible one sits lower than the first:
+            const tabs = Array.from(controlsDiv.querySelectorAll<HTMLElement>(".nav-item")).filter((el) => el.offsetParent != null);
+            this.compactTabHeaders = tabs.some((el) => el.offsetTop != tabs[0].offsetTop);
+            controlsDiv.classList.toggle("pea-compact-tabs", this.compactTabHeaders);
         },
 
         doHighlightPythonRunningState(){

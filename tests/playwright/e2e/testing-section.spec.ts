@@ -318,6 +318,46 @@ def test_fails ( ) :
         expect(consoleContent).not.toContain("from the passing test");
     });
 
+    test("Trying to read input in a test gives a helpful error, highlighting where it was tried", async ({page}) => {
+        await loadContent(page, `#(=> Strype:1:std
+#(=> Section:Imports
+import sys 
+#(=> Section:Definitions
+def ask_name ( ) :
+    return input("Name?") 
+#(=> Section:Main
+print("hi") 
+#(=> Section:Testing
+def test_input ( ) :
+    ask_name() 
+def test_readline ( ) :
+    sys.stdin.readline() 
+def test_read ( ) :
+    sys.stdin.read() 
+def test_readlines ( ) :
+    sys.stdin.readlines() 
+def test_iterate ( ) :
+    for line  in sys.stdin :
+        pass
+#(=> Section:End
+`);
+        await goToTopOfMainCode(page);
+        await switchToTestingFromMain(page);
+        await expect(runButton(page)).toBeEnabled({timeout: 120000});
+        await runButton(page).click();
+        const consoleLoc = page.locator("#peaConsole");
+        await expect.poll(async () => await consoleLoc.inputValue(), {timeout: 120000}).toContain("0 passed, 5 failed");
+        const consoleContent = await consoleLoc.inputValue();
+        expect(consoleContent.match(/\nE +OSError: Tests can't ask for keyboard input: input\(\) and sys\.stdin aren't available while testing\.\n/g)).toHaveLength(5);
+        expect(consoleContent).not.toContain("pytest");
+
+        // One error each, on the frame which tried to read: for input() that is in the function in the Definitions
+        // which the test calls, not the call in the test itself:
+        await checkFrameErrorCount(page, 5);
+        await expect(page.locator("#frameContainer_-2 .err-icon:visible")).toHaveCount(1);
+        await expect(page.locator("#frameContainer_-4 .err-icon:visible")).toHaveCount(4);
+    });
+
     test("Test functions show a tick or a cross after a run, and a failed assert shows a cross", async ({page}) => {
         // A wide window, so that the Run tests button's outcome badge has room to show its "Pass"/"Fail" text too (when narrow, just its tick or cross is shown):
         await page.setViewportSize({width: 1800, height: 900});

@@ -43,6 +43,15 @@ async function getBox(locator: Locator): Promise<{x: number, y: number, width: n
     return box as {x: number, y: number, width: number, height: number};
 }
 
+// Closing the widget gives the caret back to the editor asynchronously (the slot is put in edition on the next tick, see
+// SearchReplaceWidget's close()): typing as soon as the widget is hidden can happen before that, and then the keys go to the
+// frame cursor instead of the slot (e.g. creating a new frame). So we wait for a slot to have the focus first.
+async function waitForCaretBackInSlot(page: Page): Promise<void> {
+    await expect(widget(page)).toBeHidden();
+    await expect(page.locator("#editor")).toHaveAttribute("data-slot-focus-id", /.+/);
+    await waitForEditorSettled(page);
+}
+
 async function getSavedCode(page: Page): Promise<string> {
     return readFileSync(await save(page, false), "utf8").replace(/\r\n/g, "\n");
 }
@@ -204,7 +213,7 @@ test("Closing the widget leaves the current match selected in the editor", async
         await page.keyboard.press("Enter");
     }
     await page.keyboard.press("Escape");
-    await expect(widget(page)).toBeHidden();
+    await waitForCaretBackInSlot(page);
     await page.keyboard.type("someText");
     // Close the autocompletion, then leave the slot
     await page.keyboard.press("Escape");
@@ -225,7 +234,7 @@ test("Closing the widget after a replacement leaves the next match selected in t
     await replaceInput(page).press("Enter");
     await expect(status(page)).toHaveText("4 of 4");
     await replaceInput(page).press("Escape");
-    await expect(widget(page)).toBeHidden();
+    await waitForCaretBackInSlot(page);
     await page.keyboard.type("someText");
     // Close the autocompletion, then leave the slot
     await page.keyboard.press("Escape");
@@ -242,7 +251,7 @@ test("Closing the widget after replacing the only match leaves the caret after t
     await replaceInput(page).press("Enter");
     await expect(status(page)).toHaveText("No results");
     await replaceInput(page).press("Escape");
-    await expect(widget(page)).toBeHidden();
+    await waitForCaretBackInSlot(page);
     await page.keyboard.type("!");
     await page.keyboard.press("Escape");
     await page.keyboard.press("Escape");
@@ -258,7 +267,7 @@ test("Closing the widget after replacing all leaves the caret after the last rep
     await page.locator("#searchReplaceReplaceAllButton").click();
     await expect(status(page)).toHaveText("5 replaced");
     await replaceInput(page).press("Escape");
-    await expect(widget(page)).toBeHidden();
+    await waitForCaretBackInSlot(page);
     await page.keyboard.type("Else");
     await page.keyboard.press("Escape");
     await page.keyboard.press("Escape");

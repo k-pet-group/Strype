@@ -1032,6 +1032,23 @@ def _strype_run_pytest():
         sys.path.insert(0, "/strype_tests")
 
     import pytest
+    from _pytest.capture import DontReadFromInput
+
+    # Tests can't ask the user for input: pytest replaces sys.stdin (which input() also reads from) with an object
+    # that raises an error talking about pytest's own command-line options, so we replace that error with our own.
+    # (This lasts only as long as this worker, which is restarted after a test run.)
+    stdin_message = "Tests can't ask for keyboard input: input() and sys.stdin aren't available while testing."
+    def _strype_no_stdin(*args):
+        raise OSError(stdin_message)
+    DontReadFromInput.read = DontReadFromInput.readline = DontReadFromInput.readlines = _strype_no_stdin
+
+    def user_file(path):
+        # Which of the two generated files (if either) a path in a pytest report refers to:
+        if str(path).endswith("test_strype_user_tests.py"):
+            return "tests"
+        if str(path).endswith("strype_user_code.py"):
+            return "main"
+        return None
 
     results = []
     collection_errors = []
@@ -1045,21 +1062,27 @@ def _strype_run_pytest():
                 # (e.g. a plain string reason from pytest.fail(), or a collection-time error), so this
                 # is all best-effort and falls back to no location rather than guessing:
                 reprcrash = getattr(report.longrepr, "reprcrash", None)
-                crash_path = getattr(reprcrash, "path", None)
-                crash_file = None
-                if crash_path is not None:
-                    crash_path_str = str(crash_path)
-                    if crash_path_str.endswith("test_strype_user_tests.py"):
-                        crash_file = "tests"
-                    elif crash_path_str.endswith("strype_user_code.py"):
-                        crash_file = "main"
+                crash_file = user_file(getattr(reprcrash, "path", None))
+                crash_lineno = getattr(reprcrash, "lineno", None)
+                # Our stdin error is raised by our own function above, so the location to highlight is the
+                # innermost one in the user's code, i.e. where they tried to read the input:
+                if stdin_message in getattr(reprcrash, "message", ""):
+                    for entry in reversed(report.longrepr.reprtraceback.reprentries):
+                        location = getattr(entry, "reprfileloc", None)
+                        if location is not None and user_file(location.path):
+                            crash_file = user_file(location.path)
+                            crash_lineno = location.lineno
+                            break
                 results.append({
                     "nodeId": report.nodeid,
                     "outcome": report.outcome,
                     "message": str(report.longrepr) if report.longrepr else "",
                     "crashMessage": getattr(reprcrash, "message", None),
-                    "lineno": getattr(reprcrash, "lineno", None),
+                    "lineno": crash_lineno,
                     "crashFile": crash_file,
+                    # What was printed during this test (including by setup()), which pytest captures. It keeps stdout and
+                    # stderr separately, so each ends with a newline here to stop them running together:
+                    "printedOutput": "".join(text if text.endswith("\\n") else text + "\\n" for text in (report.capstdout, report.capstderr) if text),
                 })
 
         def pytest_collectreport(self, report):

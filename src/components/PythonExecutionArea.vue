@@ -1107,6 +1107,9 @@ export default defineComponent({
                     output = `${results.results.length - failures.length} passed, ${failures.length} failed\n`;
                     for (const failure of failures) {
                         output += `\nFAILED ${failure.nodeId.split("::").pop()}:\n${failureDetailsToShow(failure.message)}\n`;
+                        if (failure.printedOutput) {
+                            output += `Printed output:\n${failure.printedOutput}`;
+                        }
                     }
                     this.highlightTestFailures(failures, parser, testsParser, testsFileLinesBeforeTestsCode);
                     this.recordTestOutcomes(results.results);

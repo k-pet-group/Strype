@@ -689,8 +689,11 @@ export default defineComponent({
                 if (frameElement) {
                     frameElement.draggable = this.isDisabled || (!isEntering && !this.isDisabled);
                 }
-                frameId = this.appStore.frameObjects[frameId].parentId;
-            } 
+                // A joint frame (else, elif, except, etc.) is inside the div of the frame it is joint to,
+                // and is linked to it by jointParentId rather than by parentId:
+                const {parentId, jointParentId} = this.appStore.frameObjects[frameId];
+                frameId = (jointParentId > 0) ? jointParentId : parentId;
+            }
             while(frameId > 0);
         },
         

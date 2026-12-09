@@ -329,6 +329,7 @@
     "pressSpaceThenSuffix": "→"
   },
   "PEA": {
+    "testPrintedOutput": "Sortie affichée :",
     "run": "Exécuter",
     "stop": "Arrêter",
     "stopping": "Arrêt...",

@@ -146,6 +146,7 @@
     "noDocumentation": "No hay documentación disponible"
   },
   "PEA": {
+    "testPrintedOutput": "Salida impresa:",
     "run": "Ejecutar",
     "stop": "Detener",
     "stopping": "Deteniéndose...",

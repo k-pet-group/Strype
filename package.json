@@ -1,6 +1,6 @@
 {
     "name": "strype-editor",
-    "version": "2.4.1",
+    "version": "2.5.0",
     "private": true,
     "scripts": {
         "serve:microbit": "cross-env STRYPE_PLATFORM=microbit vite --port 8081",

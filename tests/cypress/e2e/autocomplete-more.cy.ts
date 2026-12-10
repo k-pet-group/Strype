@@ -630,6 +630,29 @@ describe("Local files", () => {
         }, false);
     });
 
+    it("Updates the local files offered when a file is added while the string slot stays the same", () => {
+        focusEditorAC();
+        cy.get("body").type("p\"");
+        cy.wait(500);
+        cy.get("body").type("{ctrl} ");
+        withAC((acIDSel, frameId) => {
+            cy.get(acIDSel + " ." + scssVars.acPopupContainerClassName).should("be.visible");
+            checkExactlyOneItem(acIDSel, null, "my-data.txt");
+            checkNoItems(acIDSel, "added-later.txt");
+        }, false);
+
+        // Add a file without touching the slot (so the code is unchanged, which used to make the
+        // stale cached file list get re-used), then ask for auto-complete again:
+        cy.get("body").type("{esc}");
+        uploadToLocal("added-later.txt");
+        cy.get("body").type("{ctrl} ");
+        withAC((acIDSel, frameId) => {
+            cy.get(acIDSel + " ." + scssVars.acPopupContainerClassName).should("be.visible");
+            checkExactlyOneItem(acIDSel, null, "my-data.txt");
+            checkExactlyOneItem(acIDSel, null, "added-later.txt");
+        }, false);
+    });
+
     it("Offers file path auto-complete for a token matching a local file", () => {
         focusEditorAC();
         cy.get("body").type("p\"my-dat");

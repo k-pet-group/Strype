@@ -326,7 +326,11 @@ export default defineComponent({
             await tpyDefineLibraries(parser);
             
             // If nothing relevant changed, no need to recalculate, just update based on latest token:
-            if (this.lastTokenStartedUnderscore == tokenStartsWithUnderscore &&
+            // (Except for string completions: the file lists depend on external state, i.e. the files
+            // currently in the File system tab / cloud mount, which can change without the code changing.
+            // Building them is cheap, so we always rebuild.)
+            if (!(token != null && kind == "string") &&
+                this.lastTokenStartedUnderscore == tokenStartsWithUnderscore &&
                 this.lastContext === context &&
                 this.lastUserCode === userCode) {
                 

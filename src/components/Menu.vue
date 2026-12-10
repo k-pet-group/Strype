@@ -63,7 +63,7 @@
             <!-- save project -->
             <a :id="saveProjectLinkId" v-show="showMenu" :class="'strype-menu-link ' + scssVars.strypeMenuItemClassName" @click="handleSaveMenuClick">{{$t('appMenu.saveProject')}}<span class="strype-menu-kb-shortcut">{{saveProjectKBShortcut}}</span></a>
             <a v-if="showMenu" :class="{['strype-menu-link ' + scssVars.strypeMenuItemClassName]: true, disabled: !canSaveAs }" @click="handleSaveAsMenuClick">{{$t("appMenu.saveAsProject")}}</a>
-            <ModalDlg :dlgId="saveProjectModalDlgId" :okCustomTitle="$t((isGitSaveTargetSelected) ? 'buttonLabel.continueSave' : 'buttonLabel.save')" size="lg">
+            <ModalDlg :dlgId="saveProjectModalDlgId" :okCustomTitle="$t((isGitSaveTargetSelected) ? 'buttonLabel.continueSave' : 'buttonLabel.save')" size="lg" cssClass="save-project-modal">
                 <div class="save-project-modal-dlg-container">
                     <div class="modal-row">
                         <label class="load-save-label modal-cell">{{$t("appMessage.fileName")}}</label>
@@ -2176,6 +2176,20 @@ $project-targets-gap: 10px;
     border-color: #007bff;
     box-shadow: 2px 2px 5px rgb(141, 140, 140);
     outline: none;
+}
+
+// The save dialog's content is a table that only takes the width it needs, so a plain "lg" dialog leaves a blank
+// space on its right and pushes the buttons far away. The dialog shrinks to its content instead: "lg" only sets
+// the maximum width, and it is never narrower than a default-sized dialog (like the open dialog).
+// This only applies from Bootstrap's "sm" breakpoint (576px), where Bootstrap itself centres the dialog and caps its
+// width; below it, Bootstrap makes the dialog fill the screen and we leave that untouched. Note that both 576px and
+// 500px (Bootstrap's default modal width, which we can't read from --bs-modal-width as "lg" overrides it) are copied
+// from Bootstrap 5.3: they won't follow if a future Bootstrap version changes them.
+@media (min-width: 576px) {
+    .modal.save-project-modal .modal-dialog {
+        width: fit-content;
+        min-width: 500px; // Bootstrap's default modal width
+    }
 }
 
 .save-project-modal-dlg-container {

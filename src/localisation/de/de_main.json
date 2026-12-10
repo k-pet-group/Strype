@@ -325,6 +325,7 @@
     "pressSpaceThenSuffix": "→"
   },
   "PEA": {
+    "testPrintedOutput": "Ausgegebener Text:",
     "run": "Run",
     "stop": "Stop",
     "stopping": "Stopping...",

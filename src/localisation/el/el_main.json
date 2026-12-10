@@ -68,5 +68,8 @@
   "console": {
     "run": "Εκτέλεση",
     "expand": "Μεγέθυνση"
+  },
+  "PEA": {
+    "testPrintedOutput": "Εμφανιζόμενη έξοδος:"
   }
 }

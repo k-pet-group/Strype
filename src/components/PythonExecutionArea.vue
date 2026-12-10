@@ -1108,7 +1108,7 @@ export default defineComponent({
                     for (const failure of failures) {
                         output += `\nFAILED ${failure.nodeId.split("::").pop()}:\n${failureDetailsToShow(failure.message)}\n`;
                         if (failure.printedOutput) {
-                            output += `Printed output:\n${failure.printedOutput}`;
+                            output += `${this.$t("PEA.testPrintedOutput")}\n${failure.printedOutput}`;
                         }
                     }
                     this.highlightTestFailures(failures, parser, testsParser, testsFileLinesBeforeTestsCode);

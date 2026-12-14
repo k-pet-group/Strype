@@ -22,6 +22,8 @@
                 :caretAssignedPosition="caretPosition.body"
             />
             <div class="frame-container-minheight">
+                <!-- A hint on how to write a test, shown while the testing code is empty -->
+                <div v-if="isTestsFrameContainer && frames.length == 0" class="frame-container-prompt">{{$t("appMessage.emptyTestsPrompt")}}</div>
                 <Frame 
                     v-for="frame in frames" 
                     :ref="setFrameRef(frame.id)"
@@ -366,6 +368,14 @@ export default defineComponent({
 .frame-container-minheight {
     min-height: $frame-container-min-height;
 }
+.frame-container-prompt {
+    padding: 3px 10px;
+    color: #6C757D;
+    font-style: italic;
+    cursor: default;
+    user-select: none;
+}
+
 // The tabs of the heading of the third section, like those of the Python execution area (rounded at the top, the selected one
 // raised and the others flat) but tinted green to go with the editor. The selected one takes the colour of the code box under it.
 .frame-container-tabs {

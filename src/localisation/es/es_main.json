@@ -82,6 +82,7 @@
     "defsContainer": "Definiciones:",
     "mainContainer": "Mi código:",
     "testsContainer": "Pruebas:",
+    "emptyTestsPrompt": "Define una función llamada test_something",
     "runTestsButton": "Ejecutar pruebas",
     "switchToSectionTip": "Cambiar a {section} ({shortcut})",
     "testPassed": "Esta prueba ha pasado",

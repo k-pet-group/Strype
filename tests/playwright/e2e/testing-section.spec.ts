@@ -1120,6 +1120,85 @@ def test_others_did_not_run ( ) :
         expect(await consoleLoc.inputValue()).toContain("2 passed, 0 failed");
     });
 
+    test("Actors and images work in tests, with no keys pressed or mouse input", async ({page}) => {
+        // The image is an 8x8 blue square:
+        await loadContent(page, `#(=> Strype:1:std
+#(=> Section:Imports
+from strype.graphics import * 
+import pytest 
+#(=> Section:Definitions
+blue_square  = load_image("data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAgAAAAICAIAAABLbSncAAAAEElEQVR4nGNgYPiPAw0pCQCpcD/BFMrqcwAAAABJRU5ErkJggg==") 
+player  = Actor(blue_square,100,100,"player") 
+#(=> Section:Main
+#(=> Section:Testing
+def test_move ( ) :
+    a  = Actor(blue_square) 
+    a.move(5) 
+    assert a.get_x()==5 
+    a.turn(90) 
+    a.move(10) 
+    assert a.get_y()==10 
+    a.set_location(1000,0) 
+    assert a.is_at_edge() 
+def test_collisions ( ) :
+    a  = Actor(blue_square,102,100) 
+    assert a.is_touching(player) 
+    assert a.get_touching("player")==player 
+    assert a.get_in_range(10)==[player] 
+    a.remove_touching("player") 
+    assert get_actors()==[a] 
+    player.re_add(100,100) 
+def test_only_own_and_definitions_actors ( ) :
+    assert len(get_actors())==1 
+    assert len(get_actors("player"))==1 
+def test_images ( ) :
+    img  = Image(10,10) 
+    img.set_fill("red") 
+    img.fill() 
+    assert img.get_pixel(1,1).red==255 
+    a  = Actor(img) 
+    assert a.get_image().get_width()==10 
+    assert player.get_image().get_pixel(1,1).blue==255 
+    set_background("black") 
+    assert get_background().get_width()==800 
+    sync_graphics() 
+def test_text ( ) :
+    a  = Actor(blue_square) 
+    a.say("Hello") 
+    show_text("Score",0,0) 
+    assert len(get_actors())==3 
+def test_text_again ( ) :
+    show_text("Score",0,0) 
+    assert len(get_actors())==2 
+def test_change_background ( ) :
+    assert get_background() is None 
+    set_background("red") 
+def test_background_restored ( ) :
+    assert get_background() is None 
+def test_no_input ( ) :
+    assert not key_pressed("a") 
+    mouse  = get_mouse() 
+    assert (mouse.x,mouse.y,mouse.button0)==(0,0,False) 
+    assert get_mouse_click() is None 
+    assert get_clicked_actor() is None 
+    with pytest.raises(Exception,match="no key is ever pressed") :
+        get_key() 
+#(=> Section:End
+`);
+        // It's loaded showing My code, so switch over to the tests:
+        await switchToTestingFromMain(page);
+        await expect(runButton(page)).toBeEnabled({timeout: 120000});
+        const consoleLoc = page.locator("#peaConsole");
+        // Twice, as the second run is in a new Pyodide worker:
+        for (let i = 0; i < 2; i++) {
+            await runButton(page).click();
+            await expect.poll(async () => await consoleLoc.inputValue(), {timeout: 120000}).toMatch(/^Running tests\.\.\.\n(9 passed, 0 failed\n|[\s\S]*(failed|Could not|error)[\s\S]*)$/);
+            expect(await consoleLoc.inputValue()).toBe("Running tests...\n9 passed, 0 failed\n");
+            await expect(runButton(page)).toBeEnabled({timeout: 120000});
+            await expect(runButton(page)).toHaveText(/Run tests$/, {timeout: 120000});
+        }
+    });
+
     test("Test function shortcut is not available outside the Testing section", async ({page}) => {
         // The default caret is in My code; "s" must not create a function definition there:
         await pressFrameShortcut(page, "s");

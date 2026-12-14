@@ -1013,6 +1013,11 @@ sys.path.append("${libDir}")
         installWorkerBridges(pyodide, extras, makeRawRequest);
         mountUserFileSystems(pyodide, startInSlashCloud, slashCloudReadOnly);
 
+        // Actors behave as in a Run (positions, collisions and so on are all worked out here in the worker), but
+        // nothing is shown, so their updates are not sent anywhere:
+        self.spriteManager = new SpriteManager(() => {});
+        self.syncGraphics = () => {};
+
         try {
             pyodide.FS.mkdirTree("/strype_tests");
         }
@@ -1094,9 +1099,25 @@ def _strype_run_pytest():
         # tests' own module: the Definitions' code is star-imported into it, and a setup() there isn't one of the tests'.
         @pytest.fixture(autouse=True)
         def _strype_setup(self, request):
+            # Actors made by one test (or its setup) are removed after it, so that they don't affect the next one.
+            # Those made by the Definitions when they were imported stay:
+            graphics = sys.modules.get("strype.graphics")
+            # (we compare the objects, not their IDs, as re_add() gives an actor a new ID)
+            actors_before = set(graphics._actorsInWorld.values()) if graphics else set()
             setup = getattr(request.module, "setup", None)
             if callable(setup) and getattr(setup, "__module__", None) == request.module.__name__:
                 setup()
+            yield
+            if graphics:
+                for actor in list(graphics._actorsInWorld.values()):
+                    if actor not in actors_before:
+                        actor.remove()
+                # Otherwise show_text() would think that the removed text is still showing:
+                for position, shown in list(graphics._shown_text.items()):
+                    if shown[2] not in graphics._actorsInWorld.values():
+                        del graphics._shown_text[position]
+                # Back to the default background:
+                graphics._bk_image = None
 
     pytest.main(["-q", "-p", "no:cacheprovider", "/strype_tests/test_strype_user_tests.py"], plugins=[_StrypeResultCollector()])
 

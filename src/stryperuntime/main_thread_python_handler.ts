@@ -139,11 +139,13 @@ const reclaimRetryMaxAttempts = 90;
 // controlled (or the slot is discarded, or we run out of attempts):
 async function keepReclaimingUntilControlled(slot: PyodideSlot) : Promise<void> {
     for (let attempt = 1; attempt <= reclaimRetryMaxAttempts; attempt++) {
+        await triggerServiceWorkerReclaim();
+        await new Promise((resolve) => setTimeout(resolve, reclaimRetryIntervalMs));
+        // Only checked after waiting: we're called by createPyodideSlot(), so on the first time round
+        // the slot has not yet been made the active or spare one, and would look discarded:
         if (slot.controlled || (slot !== activeSlot && slot !== spareSlot)) {
             return;
         }
-        await triggerServiceWorkerReclaim();
-        await new Promise((resolve) => setTimeout(resolve, reclaimRetryIntervalMs));
     }
     if (!slot.controlled && (slot === activeSlot || slot === spareSlot)) {
         console.warn(`[Pyodide slot reclaim ${new Date().toISOString()}] still not controlled after ${reclaimRetryMaxAttempts} reclaim attempts`);

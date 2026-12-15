@@ -257,6 +257,16 @@ export default defineComponent({
         },
         
         onOuterContainerClick(event : any): void {
+            // While the testing code is showing, this ("My code") container is just the shared heading, and its own code is hidden.
+            // A click beside the tabs is above the testing code, so the nearest frame cursor position is the top of the testing code:
+            if (this.isMainCodeFrameContainer && this.isShowingTests) {
+                this.appStore.setCurrentFrame({id: this.appStore.getTestsFrameContainerId, caretPosition: CaretPosition.body});
+                event.preventDefault();
+                event.stopPropagation();
+                event.stopImmediatePropagation();
+                return;
+            }
+
             const containerFramesBounds = (this.$refs.containerFrames as HTMLElement).getBoundingClientRect();
             
             // Was the click beneath the bottom of the frame container?

@@ -1,7 +1,7 @@
 import { test, expect, Page } from "@playwright/test";
 import { readFileSync } from "node:fs";
 import { loadContent, save } from "../support/loading-saving";
-import { clearDefaultProject, doPagePaste, enterTestingSection, pressFrameShortcut, switchToTestingFromMain, typeIndividually, waitForEditorSettled } from "../support/editor";
+import { checkFrameXorTextCursor, clearDefaultProject, doPagePaste, enterTestingSection, pressFrameShortcut, switchToTestingFromMain, typeIndividually, waitForEditorSettled } from "../support/editor";
 import { checkFrameErrorCount } from "../support/execution";
 import { setupStrypeTest } from "../support/general";
 
@@ -1128,4 +1128,21 @@ def test_others_did_not_run ( ) :
         await expect(page.locator(".frame-div[data-frameType='funcdef']")).toHaveCount(1);
         await expect(page.locator("#frameContainer_-3 .frame-div[data-frameType='funcdef'], #frameContainer_-2 .frame-div[data-frameType='funcdef']")).toHaveCount(0);
     });
+});
+
+test("clicking to the right of the tabs while Test code is showing puts the frame cursor at the top of the test code", async ({ page }) => {
+    await switchToTestingFromMain(page);
+    // Move the frame cursor away from the top of the testing code by adding a frame, so the click has something to change:
+    await pressFrameShortcut(page, "f");
+    await waitForEditorSettled(page);
+    const box = await heading(page).boundingBox();
+    if (!box) {
+        throw new Error("No heading");
+    }
+    await page.mouse.click(box.x + box.width - 5, box.y + box.height / 2);
+    await waitForEditorSettled(page);
+    const cursor = await checkFrameXorTextCursor(page, true);
+    // The cursor must be visible, and inside the showing testing section rather than the hidden main code:
+    expect(await cursor.asElement()?.boundingBox()).not.toBeNull();
+    expect(await cursor.evaluate((el) => !!(el as Element).closest("#frameContainer_-4"))).toBe(true);
 });

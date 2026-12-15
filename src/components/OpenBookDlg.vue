@@ -7,10 +7,12 @@
         :okCustomTitle="$t('buttonLabel.choose')"
         :ok-disabled="!(selectedChapterIndex >= 0 && selectedChapterIndex < chapters.length && selectedChapterProjectIndex >= 0 && selectedChapterProjectIndex < projectsInCurrentChapter.length)" >
         <div>
-            <h1>Creative Python Programming with Strype</h1>
-            <p>
-                Strype has an accompanying <a href="https://book.strype.org/" target="_blank">textbook with a free preview version</a>.  From here you can open the projects described in the book.
-            </p>
+            <h2>{{ $t('book.heading') }}</h2>
+            <i18n-t keypath="book.intro" tag="p" scope="global">
+                <template #link>
+                    <a href="https://book.strype.org/" target="_blank">{{ $t('book.introLink') }}</a>
+                </template>
+            </i18n-t>
         </div>
         <div class="d-flex" style="height: 400px;border-top: #aaa solid 1px; padding-top: 1rem;">
             <!-- Left Pane: List Group -->
@@ -74,7 +76,8 @@
 </template>
 
 <script setup lang="ts">
-import {nextTick, onMounted, ref} from "vue";
+import {computed, nextTick, onMounted, ref} from "vue";
+import i18n from "@/i18n";
 import ModalDlg from "@/components/ModalDlg.vue";
 import { BListGroup, BListGroupItem } from "bootstrap-vue-next";
 import { eventBus } from "@/helpers/appContext";
@@ -85,36 +88,29 @@ import {drawSoundOnCanvas} from "@/helpers/media";
 interface Chapter {
     volume: string;
     name: string;
+    // Untranslated (English) chapter name, e.g. "Chapter 7", reported to analytics so that
+    // events are consistent regardless of the UI locale.
+    analyticsName: string;
     // Path (relative to public/) that the projects/assets physically live under,
     // e.g. "book_vol01/chapter07" -- also used to build shared-project URLs.
     path: string;
 }
 
 // Only volumes/chapters that have actually been published are listed here; further
-// chapters get added as they're written:
-const chapters: Chapter[] = [
-    {volume: "Volume 1", name: "Chapter 1", path: "book_vol01/chapter01"},
-    {volume: "Volume 1", name: "Chapter 2", path: "book_vol01/chapter02"},
-    {volume: "Volume 1", name: "Chapter 3", path: "book_vol01/chapter03"},
-    {volume: "Volume 1", name: "Chapter 4", path: "book_vol01/chapter04"},
-    {volume: "Volume 1", name: "Chapter 5", path: "book_vol01/chapter05"},
-    {volume: "Volume 1", name: "Chapter 6", path: "book_vol01/chapter06"},
-    {volume: "Volume 1", name: "Chapter 7", path: "book_vol01/chapter07"},
-    {volume: "Volume 1", name: "Chapter 8", path: "book_vol01/chapter08"},
-    {volume: "Volume 2", name: "Chapter 1", path: "book_vol02/chapter01"},
-    {volume: "Volume 2", name: "Chapter 2", path: "book_vol02/chapter02"},
-    {volume: "Volume 2", name: "Chapter 3", path: "book_vol02/chapter03"},
-    {volume: "Volume 2", name: "Chapter 4", path: "book_vol02/chapter04"},
-    {volume: "Volume 2", name: "Chapter 5", path: "book_vol02/chapter05"},
-    {volume: "Volume 2", name: "Chapter 6", path: "book_vol02/chapter06"},
-    {volume: "Volume 3", name: "Chapter 1", path: "book_vol03/chapter01"},
-    {volume: "Volume 3", name: "Chapter 2", path: "book_vol03/chapter02"},
-    {volume: "Volume 3", name: "Chapter 3", path: "book_vol03/chapter03"},
-    {volume: "Volume 3", name: "Chapter 4", path: "book_vol03/chapter04"},
-    {volume: "Volume 3", name: "Chapter 5", path: "book_vol03/chapter05"},
-    {volume: "Volume 3", name: "Chapter 6", path: "book_vol03/chapter06"},
-    {volume: "Volume 3", name: "Chapter 7", path: "book_vol03/chapter07"},
+// chapters get added as they're written. Each entry is [volume number, chapter number]:
+const publishedChapters: [number, number][] = [
+    [1, 1], [1, 2], [1, 3], [1, 4], [1, 5], [1, 6], [1, 7], [1, 8],
+    [2, 1], [2, 2], [2, 3], [2, 4], [2, 5], [2, 6],
+    [3, 1], [3, 2], [3, 3], [3, 4], [3, 5], [3, 6], [3, 7],
 ];
+
+// The volume and chapter labels are localised: computed so they follow any change of the UI locale.
+const chapters = computed<Chapter[]>(() => publishedChapters.map(([volume, chapter]) => ({
+    volume: i18n.global.t("book.volume", {n: volume}),
+    name: i18n.global.t("book.chapter", {n: chapter}),
+    analyticsName: `Chapter ${chapter}`,
+    path: `book_vol${String(volume).padStart(2, "0")}/chapter${String(chapter).padStart(2, "0")}`,
+})));
 
 // Each chapter's index is only fetched the first time that chapter is shown, rather than all of
 // them on every page load (most sessions never open this dialog), then kept for later showings:
@@ -122,7 +118,7 @@ const chapterContents = new Map<number, Promise<{demos: Demo[], assets: DemoAsse
 function getChapterContent(index: number) : Promise<{demos: Demo[], assets: DemoAsset[]}> {
     let content = chapterContents.get(index);
     if (content === undefined) {
-        content = getBuiltinDemos(chapters[index].path);
+        content = getBuiltinDemos(chapters.value[index].path);
         chapterContents.set(index, content);
     }
     return content;
@@ -252,7 +248,7 @@ function shown() {
 function getSelectedProject(): ({ name: string, chapter: string, path: string, projectFile: Promise<string | undefined> } | undefined) {
     if (selectedChapterProjectIndex.value >= 0 && selectedChapterProjectIndex.value < projectsInCurrentChapter.value.length) {
         const d = projectsInCurrentChapter.value[selectedChapterProjectIndex.value];
-        return { name: d.name, projectFile: d.projectFile(), chapter: chapters[selectedChapterIndex.value].name, path: chapters[selectedChapterIndex.value].path };
+        return { name: d.name, projectFile: d.projectFile(), chapter: chapters.value[selectedChapterIndex.value].analyticsName, path: chapters.value[selectedChapterIndex.value].path };
     }
     return undefined;
 }

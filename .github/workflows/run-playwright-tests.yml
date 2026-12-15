@@ -252,4 +252,20 @@ jobs:
     steps:
       - name: Check matrix result
         if: ${{ needs.test.result != 'success' && needs.test.result != 'skipped' }}
-        run: exit 1
+        # GitHub's macOS runners are often at capacity, so a matrix job can be cancelled with
+        # "The job was not acquired by Runner of type hosted even after multiple attempts" before
+        # running a single step. That says nothing about our tests, so we assume such a job would
+        # have passed: a job that was cancelled having run zero steps is tolerated, whereas any
+        # job that failed (or was cancelled part-way, e.g. by timeout) still fails the check.
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          bad=$(gh api "repos/${{ github.repository }}/actions/runs/${{ github.run_id }}/attempts/${{ github.run_attempt }}/jobs" --paginate \
+            --jq '.jobs[] | select(.name | startswith("test (")) | select(.conclusion != "success" and .conclusion != "skipped") | select(.conclusion != "cancelled" or ((.steps | length) > 0)) | "\(.name): \(.conclusion)"')
+          if [ -n "$bad" ]; then
+            echo "Matrix jobs that did not pass:"
+            echo "$bad"
+            exit 1
+          fi
+          echo "Only jobs that never acquired a runner were cancelled; treating them as passed."

@@ -17,7 +17,7 @@
         @paste.stop
         @copy.stop
         @cut.stop
-        @mousedown.stop
+        @mousedown.stop="onWidgetMouseDown"
         @contextmenu.stop
     >
         <div class="popover-header search-replace-header" @mousedown="onHeaderMouseDown">
@@ -319,6 +319,10 @@ export default defineComponent({
             if (!this.isOpened) {
                 return;
             }
+            // The match to select in the editor must be one of what is in the search field, even if the search isn't done yet
+            if (restoreEditorFocus) {
+                this.flushScheduledSearch();
+            }
             const currentMatch = this.matches[this.currentMatchIndex];
             // The current match can be selected in the editor when it's in a single editable slot
             const currentMatchSlot = (currentMatch && !currentMatch.readOnly && !this.isCaretAfterReplacementPreferred) ? getMatchSingleSlot(currentMatch) : null;
@@ -380,6 +384,20 @@ export default defineComponent({
             }
             // The interaction itself decides where the focus goes, so we don't select the current match in the editor
             this.close(false);
+        },
+
+        // Clicking in the popup (its background, the options, the buttons...) keeps the focus in its text fields, so the keys typed next
+        // still go to the popup: otherwise, the focus could leave the popup (e.g. to the page's body when clicking the background, or a checkbox
+        // in Safari), and the editor would act on the keys (e.g. Enter adding frames). Only the text fields themselves take the focus on a click.
+        onWidgetMouseDown(event: MouseEvent) {
+            if (event.target instanceof HTMLInputElement && event.target.type == "text") {
+                return;
+            }
+            // (the click itself still happens, e.g. a checkbox is still toggled)
+            event.preventDefault();
+            if (!(this.$refs.widget as HTMLElement | undefined)?.contains(document.activeElement)) {
+                (this.$refs.searchInput as HTMLInputElement | undefined)?.focus();
+            }
         },
 
         // The popup can be moved by dragging its header, within the editor's column
@@ -514,6 +532,12 @@ export default defineComponent({
         },
 
         goToMatch(next: boolean) {
+            // If the search (or its options) has just changed and hasn't been done yet, doing it now shows its first match: that's where we go
+            if (this.pendingSearchChanged) {
+                this.doSearch(true);
+                return;
+            }
+            this.flushScheduledSearch();
             this.actionMessage = "";
             this.isCaretAfterReplacementPreferred = false;
             if (this.matches.length == 0) {
@@ -617,6 +641,12 @@ export default defineComponent({
                 event.preventDefault();
             }
             else if (event.key == "F3") {
+                event.preventDefault();
+                this.goToMatch(!event.shiftKey);
+            }
+            else if (event.key == "Enter" && !event.defaultPrevented && !(event.target instanceof HTMLButtonElement)) {
+                // Enter goes to the next match from anywhere in the widget (e.g. an option's checkbox), not just the search field.
+                // (the text fields handle Enter themselves, and the buttons are activated by it)
                 event.preventDefault();
                 this.goToMatch(!event.shiftKey);
             }

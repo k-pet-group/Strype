@@ -75,7 +75,7 @@
                     <i class="fa fa-thumbtack"></i>
                 </button>
                 <button class="file-system-tree-view-btn" :title="viewOpensNewTab ? $t('fileSystemTab.openInNewTab') : $t('fileSystemTab.view')" @click="guardedEmit('view', node)">
-                    <i :class="viewOpensNewTab ? 'fa fa-folder-open' : 'fa fa-eye'"></i>
+                    <i :class="viewOpensNewTab ? 'fas fa-external-link-alt' : 'fa fa-eye'"></i>
                 </button>
                 <button class="file-system-tree-download-btn" :title="$t('fileSystemTab.download')" @click="guardedEmit('download', node)">
                     <i class="fa fa-download"></i>

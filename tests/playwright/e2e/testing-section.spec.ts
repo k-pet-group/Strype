@@ -1144,5 +1144,5 @@ test("clicking to the right of the tabs while Test code is showing puts the fram
     const cursor = await checkFrameXorTextCursor(page, true);
     // The cursor must be visible, and inside the showing testing section rather than the hidden main code:
     expect(await cursor.asElement()?.boundingBox()).not.toBeNull();
-    expect(await cursor.evaluate((el) => !!el.closest("#frameContainer_-4"))).toBe(true);
+    expect(await cursor.evaluate((el) => !!(el as Element).closest("#frameContainer_-4"))).toBe(true);
 });

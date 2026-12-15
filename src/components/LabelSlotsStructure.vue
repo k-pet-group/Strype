@@ -1611,6 +1611,9 @@ export default defineComponent({
                         : cursorPos - getGraphemeLength(spanInputContent, cursorPos, "before" );
                     const slotCursorInfo: SlotCursorInfos = {slotInfos: slotInfos, cursorPos: (newCursorPos)};
                     setDocumentSelection(slotCursorInfo, slotCursorInfo);
+                    // The store must be updated now rather than by the (asynchronous) "selectionchange" event:
+                    // another arrow key press can be handled before it, and would then move from the old position.
+                    this.appStore.setSlotTextCursors(slotCursorInfo, slotCursorInfo);
                 }
                 event.preventDefault();
                 event.stopImmediatePropagation();  

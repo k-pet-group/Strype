@@ -257,12 +257,27 @@ export async function assertStateOfVarAssignFrame(page: Page, expectedLHSState :
     await assertLabelSlotsContent(page, `${expectedLHSState}{ ⇐ }${expectedRHSState}`, {isInStatementFrame: true});
 }
 
+// Whether the text cursor is in an empty slot of code (i.e. not in a string literal, where spaces matter)
+async function isInBlankCodeSlot(page: Page) : Promise<boolean> {
+    return page.evaluate(() => {
+        const scssVars = (window as any)["StrypeSCSSVarsGlobals"];
+        const focusNode = document.getSelection()?.focusNode;
+        const element = (focusNode?.nodeType === Node.ELEMENT_NODE) ? focusNode as Element : focusNode?.parentElement;
+        const slotId = document.querySelector("#editor")?.getAttribute("data-slot-focus-id");
+        const slot = element?.closest("." + scssVars.labelSlotInputClassName) ?? (slotId ? document.getElementById(slotId) : null);
+        return slot != null && !slot.classList.contains(scssVars.frameStringSlotClassName) && (slot.textContent ?? "").replace(/\u200B/g, "") == "";
+    });
+}
+
 export async function typeIndividually(page: Page, content: string, settleTimeoutMs = 4000) : Promise<void> {
     for (let i = 0; i < content.length; i++) {
         if (content[i] == "\n") {
             await page.keyboard.press("Shift+Enter");
         }
-        else {
+        // A space in the middle of the content, at a blank code slot (e.g. after a bracket or an operator), is discarded
+        // by the editor when typed quickly -- but after a pause, as happens between our key strokes on a loaded
+        // machine, it opens the slot shortcuts pane, which then takes the next keys. So we don't type it.
+        else if (!(content[i] == " " && i > 0 && await isInBlankCodeSlot(page))) {
             await page.keyboard.type(content[i]);
         }
         await waitForEditorSettled(page, settleTimeoutMs);

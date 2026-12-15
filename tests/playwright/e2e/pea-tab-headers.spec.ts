@@ -81,30 +81,29 @@ test.describe("Python execution area tab headers", () => {
     test("tab headers never show wrapped, even for one frame, when becoming narrow", async ({ page }) => {
         await page.setViewportSize({width: 1600, height: 900});
         await expect(page.locator("#filesPEATab .pea-tab-label")).toBeVisible();
-        // Record, on every frame, whether the headers are on more than one line:
+        // Record, each time the width changes, whether the headers are on more than one line at the point the browser is about
+        // to paint. The app updates the headers in the callback of a resize observer on the controls' width probe (see
+        // updateCompactTabHeaders()), and observers are called in the order they were created: so ours, created later, sees
+        // the layout as the browser is about to paint it. (Sampling from a timer instead can run after the viewport has been
+        // resized but before the browser has called the observers, and see a layout that was never painted.)
         await page.evaluate(() => {
             const w = window as any;
             w.wrappedFrames = 0;
-            w.sampling = true;
-            const sample = () => {
+            w.sampledFrames = 0;
+            new ResizeObserver(() => {
+                w.sampledFrames++;
                 const tops = ["graphicsPEATab", "consolePEATab", "filesPEATab"].map((id) => Math.round(document.getElementById(id)?.getBoundingClientRect().top ?? -1));
                 if (new Set(tops).size > 1) {
                     w.wrappedFrames++;
                 }
-                if (w.sampling) {
-                    next();
-                }
-            };
-            // requestAnimationFrame callbacks run before the frame's layout and resize observers, so sample
-            // after that frame has been painted instead (what the user has actually seen):
-            const next = () => requestAnimationFrame(() => setTimeout(sample, 0));
-            next();
+            }).observe(document.querySelector(".pea-controls-width-probe") as Element);
         });
         for (let width = 1500; width >= 900; width -= 50) {
             await page.setViewportSize({width, height: 900});
         }
         await expect(page.locator("#filesPEATab .pea-tab-label")).toBeHidden();
-        await page.evaluate(() => (window as any).sampling = false);
+        // (the sampling must have happened)
+        expect(await page.evaluate(() => (window as any).sampledFrames)).toBeGreaterThan(0);
         expect(await page.evaluate(() => (window as any).wrappedFrames)).toBe(0);
     });
 

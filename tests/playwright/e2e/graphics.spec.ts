@@ -119,6 +119,8 @@ async function clickProportionalPos(page: Page, x: number, y: number, button: "l
 // x and y are from 0 to 1, same convention as clickProportionalPos:
 async function hoverProportionalPos(page: Page, x: number, y: number) : Promise<void> {
     const canvas = page.locator("#pythonGraphicsCanvas");
+    // The canvas only gets its scale once the graphics tab has been laid out and drawn, which can be a little after it's shown:
+    await expect(canvas).toHaveAttribute("data-scale", /[1-9]/);
     const box = await canvas.boundingBox();
     const scale = Number.parseFloat(await canvas.getAttribute("data-scale") ?? "0");
 

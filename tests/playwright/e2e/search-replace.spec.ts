@@ -43,6 +43,25 @@ async function getBox(locator: Locator): Promise<{x: number, y: number, width: n
     return box as {x: number, y: number, width: number, height: number};
 }
 
+// Closing the widget gives the caret back to the editor asynchronously (the slot is put in edition on the next tick, see
+// SearchReplaceWidget's close()): typing as soon as the widget is hidden can happen before that, and then the keys go to the
+// frame cursor instead of the slot (e.g. creating a new frame). So we wait for a slot to have the focus first.
+async function waitForCaretBackInSlot(page: Page): Promise<void> {
+    await expect(widget(page)).toBeHidden();
+    await expect(page.locator("#editor")).toHaveAttribute("data-slot-focus-id", /.+/);
+    await waitForEditorSettled(page);
+}
+
+// The search is only done shortly after the last key stroke, and until then what shows (matches count, current match...)
+// is for the text typed so far, which can look the same as for the whole text. A key acting on the matches would then run
+// the pending search instead of its usual action, so we wait until the current match is one of the whole search text.
+async function waitForSearchOf(page: Page, searchText: string): Promise<void> {
+    await expect.poll(() => page.evaluate(() => {
+        const currentMatch = (CSS as any).highlights.get("strype-search-current-match");
+        return currentMatch ? Array.from(currentMatch as Set<Range>, (range) => range.toString()).join("").toLowerCase() : "";
+    })).toEqual(searchText.toLowerCase());
+}
+
 async function getSavedCode(page: Page): Promise<string> {
     return readFileSync(await save(page, false), "utf8").replace(/\r\n/g, "\n");
 }
@@ -58,6 +77,7 @@ test("The shortcut opens the widget and the matches wrap around", async ({page})
     await expect(widget(page)).toBeVisible();
     await expect(searchInput(page)).toBeFocused();
     await page.keyboard.type("myString");
+    await waitForSearchOf(page, "myString");
     // Project doc, assignment's left-hand side, string, print argument, greet argument
     await expect(status(page)).toHaveText(/^\d of 5$/);
     const firstStatus = await status(page).textContent();
@@ -83,6 +103,7 @@ test("Find only, with the replace part folded, which can be unfolded", async ({p
     await expect(replaceInput(page)).toBeHidden();
     await expect(toggleReplaceButton(page)).toHaveAttribute("aria-expanded", "false");
     await page.keyboard.type("myString");
+    await waitForSearchOf(page, "myString");
     await expect(status(page)).toHaveText(/^\d of 5$/);
     const firstIndex = parseInt(await status(page).textContent() as string);
     // The previous and next buttons
@@ -114,10 +135,11 @@ test("The search text is empty at first, then the editor's selected text or the 
     await expect(searchInput(page)).toBeFocused();
     await expect(searchInput(page)).toHaveValue("");
     await page.keyboard.type("myString");
+    await waitForSearchOf(page, "myString");
     await expect(status(page)).toHaveText(/of 5$/);
     // Closing leaves the current match selected in the editor: we reduce the selection to "my" (in a slot)
     await page.keyboard.press("Escape");
-    await expect(widget(page)).toBeHidden();
+    await waitForCaretBackInSlot(page);
     await page.keyboard.press("Shift+ArrowLeft");
     await page.keyboard.press("Shift+ArrowLeft");
     await page.keyboard.press("Shift+ArrowLeft");
@@ -198,19 +220,35 @@ test("The widget can be moved by its header, and closed by its cross", async ({p
 test("Closing the widget leaves the current match selected in the editor", async ({page}) => {
     await page.keyboard.press(searchReplaceShortcut);
     await page.keyboard.type("myString");
+    await waitForSearchOf(page, "myString");
     await expect(status(page)).toHaveText(/of 5$/);
     // Go to the last match: greet(myString)
     while (await status(page).textContent() != "5 of 5") {
         await page.keyboard.press("Enter");
     }
     await page.keyboard.press("Escape");
-    await expect(widget(page)).toBeHidden();
+    await waitForCaretBackInSlot(page);
     await page.keyboard.type("someText");
     // Close the autocompletion, then leave the slot
     await page.keyboard.press("Escape");
     await page.keyboard.press("Escape");
     await waitForEditorSettled(page);
     expect(await getSavedCode(page)).toEqual(projectCode.replace("greet(myString)", "greet(someText)"));
+});
+
+test("Closing the widget straight after typing the search selects a match of the whole search text", async ({page}) => {
+    await page.keyboard.press(searchReplaceShortcut);
+    await expect(searchInput(page)).toBeFocused();
+    await page.keyboard.type("myStr");
+    await waitForSearchOf(page, "myStr");
+    // Type the end of the text and close in one go, before the search of the whole text is done
+    await searchInput(page).evaluate((input: HTMLInputElement) => {
+        input.value = "myString";
+        input.dispatchEvent(new Event("input", {bubbles: true}));
+        return Promise.resolve().then(() => input.dispatchEvent(new KeyboardEvent("keyup", {key: "Escape", bubbles: true})));
+    });
+    await waitForCaretBackInSlot(page);
+    await expect.poll(() => page.evaluate(() => document.getSelection()?.toString())).toEqual("myString");
 });
 
 test("Closing the widget after a replacement leaves the next match selected in the editor", async ({page}) => {
@@ -225,7 +263,7 @@ test("Closing the widget after a replacement leaves the next match selected in t
     await replaceInput(page).press("Enter");
     await expect(status(page)).toHaveText("4 of 4");
     await replaceInput(page).press("Escape");
-    await expect(widget(page)).toBeHidden();
+    await waitForCaretBackInSlot(page);
     await page.keyboard.type("someText");
     // Close the autocompletion, then leave the slot
     await page.keyboard.press("Escape");
@@ -242,7 +280,7 @@ test("Closing the widget after replacing the only match leaves the caret after t
     await replaceInput(page).press("Enter");
     await expect(status(page)).toHaveText("No results");
     await replaceInput(page).press("Escape");
-    await expect(widget(page)).toBeHidden();
+    await waitForCaretBackInSlot(page);
     await page.keyboard.type("!");
     await page.keyboard.press("Escape");
     await page.keyboard.press("Escape");
@@ -258,7 +296,7 @@ test("Closing the widget after replacing all leaves the caret after the last rep
     await page.locator("#searchReplaceReplaceAllButton").click();
     await expect(status(page)).toHaveText("5 replaced");
     await replaceInput(page).press("Escape");
-    await expect(widget(page)).toBeHidden();
+    await waitForCaretBackInSlot(page);
     await page.keyboard.type("Else");
     await page.keyboard.press("Escape");
     await page.keyboard.press("Escape");
@@ -663,6 +701,7 @@ def test_check ( ) :
     }
     await page.keyboard.type("k");
     await expect(searchInput(page)).toHaveValue("check");
+    await waitForSearchOf(page, "check");
     // The assignment in My code, the test function's name and the assert in Test code: we go to the match in My code
     await expect(status(page)).toHaveText(/^\d of 3$/);
     const firstIndex = parseInt(await status(page).textContent() as string);

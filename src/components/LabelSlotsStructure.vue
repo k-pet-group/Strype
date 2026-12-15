@@ -15,7 +15,7 @@
         @paste.prevent.stop="forwardPaste"
         @input="onInput"
         @compositionend="onCompositionEnd"
-        :class="{'next-to-eachother': true, [scssVars.labelSlotStructClassName]:true, 'prepend-self-only': prependText === 'self', 'prepend-self-comma': prependText === 'self,'}"
+        :class="{'next-to-eachother': true, [scssVars.labelSlotStructClassName]:true, 'prepend-self-only': !isFrameFolded && prependText === 'self', 'prepend-self-comma': !isFrameFolded && prependText === 'self,'}"
     >
             <!-- Note: the default text is only showing for new slots (1 subslot), we also use unicode zero width space character for empty slots for UI -->
             <LabelSlot
@@ -306,6 +306,11 @@ export default defineComponent({
             return scssVars;
         },           
         
+        // When the frame is folded (only showing its header, or header and documentation), we don't show the "self" of class methods
+        isFrameFolded(): boolean {
+            return (this.appStore.frameObjects[this.frameId]?.collapsedState ?? CollapsedState.FULLY_VISIBLE) != CollapsedState.FULLY_VISIBLE;
+        },
+
         focusSlotCursorInfos(): SlotCursorInfos | undefined {
             return this.appStore.focusSlotCursorInfos;
         },
@@ -1606,6 +1611,9 @@ export default defineComponent({
                         : cursorPos - getGraphemeLength(spanInputContent, cursorPos, "before" );
                     const slotCursorInfo: SlotCursorInfos = {slotInfos: slotInfos, cursorPos: (newCursorPos)};
                     setDocumentSelection(slotCursorInfo, slotCursorInfo);
+                    // The store must be updated now rather than by the (asynchronous) "selectionchange" event:
+                    // another arrow key press can be handled before it, and would then move from the old position.
+                    this.appStore.setSlotTextCursors(slotCursorInfo, slotCursorInfo);
                 }
                 event.preventDefault();
                 event.stopImmediatePropagation();  

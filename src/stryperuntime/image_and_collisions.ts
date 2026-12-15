@@ -158,14 +158,22 @@ export class SpriteManager {
 
     public setSpriteLocation(id: number, x: number, y: number): void {
         const obj = this.sprites.get(id);
-        if (obj != undefined && (obj.x != x || obj.y != y)) {
-            obj.x = Math.max(-WORLD_WIDTH/2 + 1, Math.min(x, WORLD_WIDTH/2));
-            obj.y = Math.max(-WORLD_HEIGHT/2 + 1, Math.min(y, WORLD_HEIGHT/2));
+        if (obj != undefined) {
+            // We must compare the clamped position, not the requested one: an actor sitting at the edge of
+            // the world which is asked to go further (e.g. `while True: actor.move(5)`) is not changing,
+            // and if we treated it as changing we'd send an update to the main thread on every call, flooding it.
+            const clampedX = Math.max(-WORLD_WIDTH/2 + 1, Math.min(x, WORLD_WIDTH/2));
+            const clampedY = Math.max(-WORLD_HEIGHT/2 + 1, Math.min(y, WORLD_HEIGHT/2));
+            if (obj.x == clampedX && obj.y == clampedY) {
+                return;
+            }
+            obj.x = clampedX;
+            obj.y = clampedY;
             if (id != 0) {
                 // Just initialising background:
                 this.dirty = true;
             }
-            obj.collisionBox?.setPosition(x, y);
+            obj.collisionBox?.setPosition(clampedX, clampedY);
             obj.collisionBox?.updateBody();
             this.sendUpdateFor(obj);
         }

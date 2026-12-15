@@ -2,10 +2,6 @@ import { test, expect, Page } from "@playwright/test";
 import en from "../../../src/localisation/en/en_main.json";
 import { setupStrypeTest } from "../support/general";
 
-test.beforeEach(async ({ page, browserName }, testInfo) => {
-    await setupStrypeTest(page, browserName, testInfo, {skipPyodide: true});
-});
-
 // The four layout buttons (tabs collapsed/expanded, split collapsed/expanded) only appear when the
 // PEA's content is hovered:
 async function chooseLayout(page: Page, nthButton: number): Promise<void> {
@@ -14,6 +10,10 @@ async function chooseLayout(page: Page, nthButton: number): Promise<void> {
 }
 
 test.describe("Python execution area tab headers", () => {
+    test.beforeEach(async ({ page, browserName }, testInfo) => {
+        await setupStrypeTest(page, browserName, testInfo, {skipPyodide: true});
+    });
+
     test("tabs layout has separate Graphics, Console and Files headers", async ({ page }) => {
         await expect(page.locator("#graphicsPEATab")).toBeVisible();
         await expect(page.locator("#consolePEATab")).toBeVisible();
@@ -81,30 +81,29 @@ test.describe("Python execution area tab headers", () => {
     test("tab headers never show wrapped, even for one frame, when becoming narrow", async ({ page }) => {
         await page.setViewportSize({width: 1600, height: 900});
         await expect(page.locator("#filesPEATab .pea-tab-label")).toBeVisible();
-        // Record, on every frame, whether the headers are on more than one line:
+        // Record, each time the width changes, whether the headers are on more than one line at the point the browser is about
+        // to paint. The app updates the headers in the callback of a resize observer on the controls' width probe (see
+        // updateCompactTabHeaders()), and observers are called in the order they were created: so ours, created later, sees
+        // the layout as the browser is about to paint it. (Sampling from a timer instead can run after the viewport has been
+        // resized but before the browser has called the observers, and see a layout that was never painted.)
         await page.evaluate(() => {
             const w = window as any;
             w.wrappedFrames = 0;
-            w.sampling = true;
-            const sample = () => {
+            w.sampledFrames = 0;
+            new ResizeObserver(() => {
+                w.sampledFrames++;
                 const tops = ["graphicsPEATab", "consolePEATab", "filesPEATab"].map((id) => Math.round(document.getElementById(id)?.getBoundingClientRect().top ?? -1));
                 if (new Set(tops).size > 1) {
                     w.wrappedFrames++;
                 }
-                if (w.sampling) {
-                    next();
-                }
-            };
-            // requestAnimationFrame callbacks run before the frame's layout and resize observers, so sample
-            // after that frame has been painted instead (what the user has actually seen):
-            const next = () => requestAnimationFrame(() => setTimeout(sample, 0));
-            next();
+            }).observe(document.querySelector(".pea-controls-width-probe") as Element);
         });
         for (let width = 1500; width >= 900; width -= 50) {
             await page.setViewportSize({width, height: 900});
         }
         await expect(page.locator("#filesPEATab .pea-tab-label")).toBeHidden();
-        await page.evaluate(() => (window as any).sampling = false);
+        // (the sampling must have happened)
+        expect(await page.evaluate(() => (window as any).sampledFrames)).toBeGreaterThan(0);
         expect(await page.evaluate(() => (window as any).wrappedFrames)).toBe(0);
     });
 
@@ -117,5 +116,48 @@ test.describe("Python execution area tab headers", () => {
             return (label?.left ?? 0) - (img?.right ?? 0);
         });
         expect(gap).toBeGreaterThan(2);
+    });
+});
+
+// These need Pyodide, as the Run button only says "Run" or "Run tests" once it has loaded:
+test.describe("Python execution area tab headers, with the Run button ready", () => {
+    test.beforeEach(async ({ page, browserName }, testInfo) => {
+        await setupStrypeTest(page, browserName, testInfo, {timeoutMs: 120_000});
+        await expect(page.locator("#runButton")).toBeEnabled({timeout: 60_000});
+    });
+
+    // Checks that the headers are on one line, and only lack their labels if those would not fit:
+    const expectCorrectHeaders = (page: Page, when: string) => expect.poll(() => page.evaluate(() => {
+        const controls = document.getElementById("peaControlsDiv") as HTMLElement;
+        const isOnOneLine = () => new Set(["graphicsPEATab", "consolePEATab", "filesPEATab"]
+            .map((id) => Math.round(document.getElementById(id)?.getBoundingClientRect().top ?? -1))).size == 1;
+        if (!isOnOneLine()) {
+            return "wrapped";
+        }
+        if (controls.classList.contains("pea-compact-tabs")) {
+            controls.classList.remove("pea-compact-tabs");
+            const fits = isOnOneLine();
+            controls.classList.add("pea-compact-tabs");
+            return fits ? "needlessly compact" : "correct";
+        }
+        return "correct";
+    }), {message: when}).toBe("correct");
+
+    test("tab headers stay correct when switching between My code and Test code at the same width", async ({ page }) => {
+        // The Run button is wider in Test code, so at some widths only My code has room for the labels:
+        let widthsWhereViewsDiffer = 0;
+        const label = page.locator("#filesPEATab .pea-tab-label");
+        for (let width = 1500; width >= 900; width -= 20) {
+            await page.setViewportSize({width, height: 900});
+            await page.locator("[data-tab='main']").click();
+            await expectCorrectHeaders(page, `My code at ${width}`);
+            const labelledInMyCode = await label.isVisible();
+            await page.locator("[data-tab='tests']").click();
+            await expectCorrectHeaders(page, `Test code at ${width}`);
+            if (labelledInMyCode && !await label.isVisible()) {
+                widthsWhereViewsDiffer++;
+            }
+        }
+        expect(widthsWhereViewsDiffer).toBeGreaterThan(0);
     });
 });

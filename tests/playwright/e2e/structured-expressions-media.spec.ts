@@ -1,4 +1,4 @@
-import {test, expect} from "@playwright/test";
+import {test, expect, Page} from "@playwright/test";
 import { typeIndividually, doPagePaste, doTextHomeEndKeyPress, assertStateOfIfFrame, checkFrameXorTextCursor, clearDefaultProject, MEDIA_SLOT_PARSED_PLACEHOLDER, assertStateOfFuncCallFrame, pressFrameShortcut, waitForEditorSettled } from "../support/editor";
 import fs from "fs";
 import { setupStrypeTest } from "../support/general";
@@ -170,12 +170,16 @@ test.describe("Media literal copying", () => {
     });
 });
 
+// Checks that no text slot of the main code contains the given text (e.g. that a media literal hasn't been turned into its
+// loading call). We only look at the code's slots: pasting a media literal adds the import of its Strype module, so the
+// function loading it can also appear in the autocompletion (and its documentation).
+async function expectNoTextInCode(page: Page, text: string): Promise<void> {
+    const slotClassName = await page.evaluate(() => (window as any)["StrypeSCSSVarsGlobals"].labelSlotInputClassName);
+    await expect(page.locator("#frameContainer_-3 ." + slotClassName).filter({hasText: text})).toHaveCount(0);
+}
+
 test.describe("Media literal manipulation", () => {
     test("Test surrounding an image literal with brackets", async ({page}) => {
-        // Also clears the default strype.graphics/strype.sound imports, not just Main: with
-        // strype.graphics in scope, "load_image" appears twice in autocomplete (once for the
-        // pasted media literal, once via the module's own general completion), which would
-        // otherwise make the "not visible" check below fail for reasons unrelated to this test:
         await clearDefaultProject(page);
         await page.keyboard.press("ArrowDown");
         await page.keyboard.press("ArrowDown");
@@ -185,21 +189,17 @@ test.describe("Media literal manipulation", () => {
         const image = fs.readFileSync("src/assetsFilesystem/images/cat-test.jpg").toString("base64");
         await doPagePaste(page, image, "image/jpeg");
         // Check it is appearing as an image:
-        await expect(page.getByText("load_image")).not.toBeVisible();
+        await expectNoTextInCode(page, "load_image");
         await expect(page.locator("img[data-code^='load_image']")).toBeVisible();
         // Select the image:
         await page.keyboard.press("Shift+ArrowLeft");
         // And bracket:
         await page.keyboard.type("(");
         // Check that the image is still an image (in bug #661, it turned into the text of the load_image call):
-        await expect(page.getByText("load_image")).not.toBeVisible();
+        await expectNoTextInCode(page, "load_image");
         await expect(page.locator("img[data-code^='load_image']")).toBeVisible();
     });
     test("Test surrounding a sound literal with brackets", async ({page}) => {
-        // Also clears the default strype.graphics/strype.sound imports, not just Main: with
-        // strype.sound in scope, "load_sound" appears twice in autocomplete (once for the pasted
-        // media literal, once via the module's own general completion), which would otherwise
-        // make the "not visible" check below fail for reasons unrelated to this test:
         await clearDefaultProject(page);
         await page.keyboard.press("ArrowDown");
         await page.keyboard.press("ArrowDown");
@@ -209,14 +209,14 @@ test.describe("Media literal manipulation", () => {
         const image = fs.readFileSync("src/assetsFilesystem/sounds/meow.wav").toString("base64");
         await doPagePaste(page, image, "audio/wav");
         // Check it is appearing as an image:
-        await expect(page.getByText("load_sound")).not.toBeVisible();
+        await expectNoTextInCode(page, "load_sound");
         await expect(page.locator("img[data-code^='load_sound']")).toBeVisible();
         // Select the image:
         await page.keyboard.press("Shift+ArrowLeft");
         // And bracket:
         await page.keyboard.type("(");
         // Check that the image is still an image (in bug #661, it turned into the text of the load_sound call):
-        await expect(page.getByText("load_sound")).not.toBeVisible();
+        await expectNoTextInCode(page, "load_sound");
         await expect(page.locator("img[data-code^='load_sound']")).toBeVisible();
     });
 });

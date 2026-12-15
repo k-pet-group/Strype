@@ -319,6 +319,10 @@ export default defineComponent({
             if (!this.isOpened) {
                 return;
             }
+            // The match to select in the editor must be one of what is in the search field, even if the search isn't done yet
+            if (restoreEditorFocus) {
+                this.flushScheduledSearch();
+            }
             const currentMatch = this.matches[this.currentMatchIndex];
             // The current match can be selected in the editor when it's in a single editable slot
             const currentMatchSlot = (currentMatch && !currentMatch.readOnly && !this.isCaretAfterReplacementPreferred) ? getMatchSingleSlot(currentMatch) : null;

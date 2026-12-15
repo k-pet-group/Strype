@@ -187,7 +187,11 @@ async function logEditorStateForDiagnosis(page: Page, reason: string) {
 // Helper function for changing the page content with a custom string
 async function appendContent(page: Page, paramContent: string) {
     await page.keyboard.press("End");
-    await page.keyboard.type("p\"" + paramContent);
+    // The first key creates a function call frame: the rest must only be typed once the text cursor is in its slot, otherwise
+    // (seen on loaded machines) it goes to the frame cursor, and creates another frame
+    await page.keyboard.type("p");
+    await expect(page.locator("#editor")).toHaveAttribute("data-slot-focus-id", /.+/);
+    await page.keyboard.type("\"" + paramContent);
     await page.keyboard.press("Enter");
     // Sanity check it actually appeared (assertStartingPlus's own assertions already retry):
     await assertStartingPlus(page, paramContent);

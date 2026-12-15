@@ -1,6 +1,6 @@
 // This file has the parts of the code which executes on the main thread to handle requests from the Pyodide web worker
 
-import {AsyncStrypePyodideHandlerFunction, CloudFileId, decodeStringToUint8, encodeUint8ToString, isRemoteImage, makeSoundHandle, SpriteHandle, SyncPromiseStrypePyodideHandlerFunction} from "@/stryperuntime/worker_bridge_type";
+import {AsyncStrypePyodideHandlerFunction, CloudFileId, decodeStringToUint8, encodeUint8ToString, isRemoteImage, makeSoundHandle, SpriteHandle, SyncPromiseStrypePyodideHandlerFunction, SyncStrypePyodideWorkerRequest} from "@/stryperuntime/worker_bridge_type";
 import {Renderer} from "@/stryperuntime/renderer";
 import {SoundManager} from "@/stryperuntime/sound_manager";
 import {drawText} from "@/helpers/textDrawing";
@@ -29,8 +29,7 @@ interface SyncRequestCallbacks {
 
 // The subset of synchronous requests concerned with files (cloud files, assets, libraries) plus the
 // trivial ones -- everything that doesn't need the renderer, sounds, turtle or other UI of a normal
-// Run. It is used on its own when running tests (which have the same file systems available as a
-// Run but no graphics/input), and handleSyncRequests() below delegates these requests to it.
+// Run (tests have the same file systems available as a Run), and both handleSyncRequests() and handleTestSyncRequests() below delegate these requests to it.
 export const handleFileSyncRequests : SyncPromiseStrypePyodideHandlerFunction = (req) => {
     switch (req.request) {
     case "dummy": {
@@ -358,4 +357,42 @@ export const handleAsyncRequests : (renderer : Renderer, soundManager : SoundMan
         const _exhaustive: never = req;
         return _exhaustive;
     }
+};
+
+// The requests which the graphics API can make while running tests, besides the file ones.  Anything else
+// that isn't about files (console input, sounds, turtle) is not supported there:
+const graphicsRequestsInTests = new Set<SyncStrypePyodideWorkerRequest["request"]>([
+    "loadImage", "loadLibraryAsset", "loadFont", "makeOffscreenCanvas", "ensureCanvas", "canvas_getAllPixelsRGBA",
+    "canvas_drawText", "canvas_makeCopy", "getPressedKeys", "waitForNextKey", "getMouseDetails",
+    "consumeLastClickDetails", "consumeLastClickedItems",
+]);
+
+// As handleSyncRequests(), but for running tests: images and canvases work as in a Run, but nothing is shown
+// and there is no input, so no key is ever pressed and the mouse is never clicked or moved.  The renderer
+// should be a fresh one, not the one which draws the graphics area.
+export const handleTestSyncRequests : (
+    renderer : Renderer,
+    loadLibraryAsset : SyncRequestCallbacks["loadLibraryAsset"],
+) => SyncPromiseStrypePyodideHandlerFunction = (renderer, loadLibraryAsset) => {
+    // The sound manager and turtle are never reached, as their requests aren't in graphicsRequestsInTests:
+    const handleGraphics = handleSyncRequests(renderer, null as unknown as SoundManager, null, {
+        loadLibraryAsset,
+        getPressedKeys: () => ({}),
+        // Waiting for a key would wait forever, so fail the test instead:
+        waitForNextKey: () => Promise.reject("get_key() cannot be used in tests, as no key is ever pressed."),
+        // What a Run reports before the mouse has first been over the graphics area:
+        getMouseDetails: () => ({x: 0, y: 0, buttonsPressed: [false, false, false]}),
+        consumeLastClickDetails: () => null,
+        consumeLastClickedItems: () => [],
+        switchToGraphicsTab: () => {},
+        markTurtleDirty: () => {},
+    });
+    return (req) => graphicsRequestsInTests.has(req.request) ? handleGraphics(req) : handleFileSyncRequests(req);
+};
+
+// As handleAsyncRequests(), but for running tests, where the only requests acted upon are those which draw on images:
+export const handleTestAsyncRequests : (renderer : Renderer) => AsyncStrypePyodideHandlerFunction = (renderer) => {
+    // None of the drawing requests use the sound manager or print anything:
+    const handle = handleAsyncRequests(renderer, null as unknown as SoundManager, () => {});
+    return (req) => (req.request.startsWith("canvas_") && req.request != "canvas_downloadPNG") ? handle(req) : undefined;
 };

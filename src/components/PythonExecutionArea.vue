@@ -130,7 +130,8 @@ import {handleErrorTrace, setSInputConsole} from "@/helpers/execPythonCode";
 import {isServiceWorkerChannelResponsive, PyodideErrorDetails, serviceWorkerReadyAndInControl, TestRunResult, TestRunResults} from "@/workers/shared_helpers";
 import {SpriteHandle, SyncOrAsyncStrypePyodideWorkerRequest} from "@/stryperuntime/worker_bridge_type";
 import {SoundManager} from "@/stryperuntime/sound_manager";
-import {handleAsyncRequests, handleFileSyncRequests, handleSyncRequests} from "@/stryperuntime/main_bridge_handler";
+import {handleAsyncRequests, handleSyncRequests, handleTestAsyncRequests, handleTestSyncRequests} from "@/stryperuntime/main_bridge_handler";
+import {Renderer} from "@/stryperuntime/renderer";
 import {callTrackingProxyPorts, getPythonClient, isPythonWorkerReady, renderer, serviceWorkerChannel, terminateAndRestartPyodide} from "@/stryperuntime/main_thread_python_handler";
 import { TurtlePixiHandler } from "@/stryperuntime/turtle_pixi_handler";
 import {closeAudioContext, createOrGetAudioContext} from "@/helpers/audioContext";
@@ -881,16 +882,6 @@ export default defineComponent({
                     }
                 });
                 
-                // Apparently we can use a promise as a queue to ensure we process the requests in order,
-                // and not try to service another while one is still going (especially sync ones which may yield,
-                // and risk having an async processed in the mean time).
-                let requestQueue = Promise.resolve();
-                function serialize(fn: () => void | Promise<void>) {
-                    requestQueue = requestQueue.then(() => fn()).catch((err) => {
-                        console.error("Error in serialized function:", err);
-                    });
-                }
-
                 // The active worker's "/local" is only refreshed from localFsCache when a worker is
                 // swapped in (see terminateAndRestartPyodide()), which happens after a run/stop, not
                 // before one -- so a file uploaded via the File system tab since the last swap would
@@ -905,35 +896,7 @@ export default defineComponent({
                     userLibraries,
                     typeof(this.appStore.strypeProjectLocation) === "string",
                     isCloudMountReadOnly(),
-                    Comlink.proxy((asreq : SyncOrAsyncStrypePyodideWorkerRequest) => serialize(() => {
-                        if (asreq.kind == "async") {
-                            asyncBridge(asreq.request);
-                        }
-                        else {
-                            const req = asreq.request;
-                            const resp = syncBridgePromise(req);
-                            if (req.request != resp.request) {
-                                console.error(`Internal error: request ${req.request} did not match the response ${resp.request}`);
-                            }
-                            resp.response.then(async (r: any) => {
-                                await serviceWorkerReadyAndInControl();
-                                try {
-                                    await client.writeMessage({request: resp.request, response: r});
-                                }
-                                catch (e) {
-                                    console.error(e);
-                                }
-                            }).catch(async (err) => {
-                                await serviceWorkerReadyAndInControl();
-                                try {
-                                    await client.writeMessage({request: resp.request, error: err.toString()});
-                                }
-                                catch (e) {
-                                    console.error(e);
-                                }
-                            });
-                        }
-                    }))
+                    this.makeWorkerRequestHandler(client, syncBridgePromise, asyncBridge)
                 )) as Promise<PyodideErrorDetails | null>).then((possibleError) => {
                     // If the user clicked Stop, runClicked() (below) has already set this to NotRunning
                     // *before* this callback fires (natural completion is the only other path, and that
@@ -1004,6 +967,49 @@ export default defineComponent({
             }, 1000);           
         },
 
+        // Makes the function which the worker calls (via Comlink) with its requests to the main thread, during a Run or a test run:
+        makeWorkerRequestHandler(client: NonNullable<ReturnType<typeof getPythonClient>>, handleSync: ReturnType<typeof handleSyncRequests>, handleAsync: ReturnType<typeof handleAsyncRequests>) {
+            // Apparently we can use a promise as a queue to ensure we process the requests in order,
+            // and not try to service another while one is still going (especially sync ones which may yield,
+            // and risk having an async processed in the mean time).
+            let requestQueue = Promise.resolve();
+            function serialize(fn: () => void | Promise<void>) {
+                requestQueue = requestQueue.then(() => fn()).catch((err) => {
+                    console.error("Error in serialized function:", err);
+                });
+            }
+
+            return Comlink.proxy((asreq : SyncOrAsyncStrypePyodideWorkerRequest) => serialize(() => {
+                if (asreq.kind == "async") {
+                    handleAsync(asreq.request);
+                }
+                else {
+                    const req = asreq.request;
+                    const resp = handleSync(req);
+                    if (req.request != resp.request) {
+                        console.error(`Internal error: request ${req.request} did not match the response ${resp.request}`);
+                    }
+                    resp.response.then(async (r: any) => {
+                        await serviceWorkerReadyAndInControl();
+                        try {
+                            await client.writeMessage({request: resp.request, response: r});
+                        }
+                        catch (e) {
+                            console.error(e);
+                        }
+                    }).catch(async (err) => {
+                        await serviceWorkerReadyAndInControl();
+                        try {
+                            await client.writeMessage({request: resp.request, error: err.toString()});
+                        }
+                        catch (e) {
+                            console.error(e);
+                        }
+                    });
+                }
+            }));
+        },
+
         async execTestsCode() {
             // Triggered by the Run button while the Testing section is showing -- see runClicked() and appStore.requestTestRun()/testRunRequestId.
             // Both of these are also reflected in the button's :disabled state, but are
@@ -1072,27 +1078,17 @@ export default defineComponent({
             this.switchToConsoleTab("always");
 
             // As for a normal Run: refresh the worker's "/local" from the cache first (so files added via the
-            // File system tab since the last restart are visible), and answer file requests from the worker:
+            // File system tab since the last restart are visible):
             await client.workerProxy.restoreLocalFs(listEntriesForWorker());
-            const testFileRequestHandler = Comlink.proxy((asreq: SyncOrAsyncStrypePyodideWorkerRequest) => {
-                if (asreq.kind != "sync") {
-                    return;
-                }
-                const req = asreq.request;
-                const resp = handleFileSyncRequests(req);
-                resp.response.then(async (r: any) => {
-                    await serviceWorkerReadyAndInControl();
-                    await client.writeMessage({request: resp.request, response: r});
-                }).catch(async (err) => {
-                    await serviceWorkerReadyAndInControl();
-                    await client.writeMessage({request: resp.request, error: err.toString()});
-                });
-            });
+            // Actors and images work during tests, but nothing is shown: we use a separate renderer, so that the
+            // graphics area is left as it was:
+            const testRenderer = new Renderer();
+            const testRequestHandler = this.makeWorkerRequestHandler(client, handleTestSyncRequests(testRenderer, this.loadLibraryAsset), handleTestAsyncRequests(testRenderer));
             if (!(await isServiceWorkerChannelResponsive(serviceWorkerChannel.baseUrl))) {
-                console.error("Service worker sync channel not responding; file access during tests may fail");
+                console.error("Service worker sync channel not responding; file and graphics access during tests may fail");
             }
 
-            client.call(client.workerProxy.executeTests, mainCode, importsCode, testsCode, micropipLibraries, userLibraries, typeof(this.appStore.strypeProjectLocation) === "string", isCloudMountReadOnly(), testFileRequestHandler).then((results: TestRunResults) => {
+            client.call(client.workerProxy.executeTests, mainCode, importsCode, testsCode, micropipLibraries, userLibraries, typeof(this.appStore.strypeProjectLocation) === "string", isCloudMountReadOnly(), testRequestHandler).then((results: TestRunResults) => {
                 let output: string;
                 if (results.collectionError) {
                     output = `Could not run tests:\n${results.collectionError}\n`;

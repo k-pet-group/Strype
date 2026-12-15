@@ -31,7 +31,7 @@
     "defsContainer": "Ορισμοί:",
     "mainContainer": "Ο Κώδικας μου:",
     "testsContainer": "Δοκιμές:",
-    "emptyTestsPrompt": "Ορίστε μια συνάρτηση με όνομα test_something",
+    "emptyTestsPrompt": "Εισαγάγετε ένα πλαίσιο συνάρτησης δοκιμής",
     "runTestsButton": "Εκτέλεση δοκιμών",
     "switchToSectionTip": "Εναλλαγή σε {section} ({shortcut})",
     "testPassed": "Αυτή η δοκιμή πέρασε",

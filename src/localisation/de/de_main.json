@@ -158,7 +158,7 @@
     "defsContainer": "Definitionen:",
     "mainContainer": "Mein Code:",
     "testsContainer": "Tests:",
-    "emptyTestsPrompt": "Definieren Sie eine Funktion mit dem Namen test_something",
+    "emptyTestsPrompt": "Fügen Sie einen Testfunktions-Frame ein",
     "runTestsButton": "Tests ausführen",
     "switchToSectionTip": "Zu {section} wechseln ({shortcut})",
     "testPassed": "Dieser Test war erfolgreich",

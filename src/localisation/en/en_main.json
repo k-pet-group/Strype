@@ -28,7 +28,7 @@
       "case": "matching values"
     },
     "classdef_desc": "class definition",
-    "funcdef_desc": "define function",
+    "funcdef_desc": "function definition",
     "testfunc_desc": "test function",
     "varassign_desc": "assignment",
     "funccall_desc": "function call",

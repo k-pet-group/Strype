@@ -85,6 +85,7 @@
     "funcDefsContainer": "函数定义：",
     "mainContainer": "我的代码：",
     "testsContainer": "测试：",
+    "emptyTestsPrompt": "插入一个测试函数框架",
     "runTestsButton": "运行测试",
     "switchToSectionTip": "切换到{section}（{shortcut}）",
     "testPassed": "此测试已通过",

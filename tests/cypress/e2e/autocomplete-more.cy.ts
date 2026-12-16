@@ -1,4 +1,4 @@
-import { scssVars } from "../support/standard-setup";
+import { scssVars, strypeElIds } from "../support/standard-setup";
 import {clearDefaultImports, pressFrameShortcut, pressFrameShortcutThenType, waitForEditorSettled} from "../support/test-support";
 
 require("cypress-terminal-report/src/installLogsCollector")();
@@ -635,16 +635,27 @@ describe("Local files", () => {
         cy.get("body").type("p\"");
         cy.wait(500);
         cy.get("body").type("{ctrl} ");
+        // Selector of the string slot, so we can get back into it after using the File system tab:
+        let stringSlotSel = "";
         withAC((acIDSel, frameId) => {
+            stringSlotSel = acIDSel.replace(/_AutoCompletion$/, "");
             cy.get(acIDSel + " ." + scssVars.acPopupContainerClassName).should("be.visible");
             checkExactlyOneItem(acIDSel, null, "my-data.txt");
             checkNoItems(acIDSel, "added-later.txt");
         }, false);
 
         // Add a file without touching the slot (so the code is unchanged, which used to make the
-        // stale cached file list get re-used), then ask for auto-complete again:
+        // stale cached file list get re-used), then ask for auto-complete again.  Uploading takes
+        // the focus out of the editor (into the File system tab), so click back into the string
+        // slot first, and wait until the editor has actually given it the focus back (otherwise
+        // Ctrl+Space at the frame cursor would add a new function call frame instead):
         cy.get("body").type("{esc}");
         uploadToLocal("added-later.txt");
+        cy.contains("added-later.txt").should("be.visible");
+        cy.then(() => cy.get(stringSlotSel).click());
+        cy.get("#" + strypeElIds.getEditorID()).should(($ed) => {
+            expect("#" + ($ed.attr("data-slot-focus-id") ?? "")).to.equal(stringSlotSel.replace("\\,", ","));
+        });
         cy.get("body").type("{ctrl} ");
         withAC((acIDSel, frameId) => {
             cy.get(acIDSel + " ." + scssVars.acPopupContainerClassName).should("be.visible");
